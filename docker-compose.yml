@@ -1,0 +1,99 @@
+# Replicated PostgreSQL: 1 primary + 2 replicas managed by Patroni, with etcd
+# for leader election. The FastAPI backend runs on the host with uv (see backend/).
+# Ports are published on 127.0.0.1 only, so they are not reachable from the network.
+
+x-patroni-env: &patroni-env
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set in .env}
+  PATRONI_REPLICATION_USERNAME: ${REPLICATION_USER:?set in .env}
+  PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?set in .env}
+  APP_DB_NAME: ${APP_DB_NAME:?set in .env}
+  APP_DB_USER: ${APP_DB_USER:?set in .env}
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set in .env}
+  PATRONICTL_CONFIG_FILE: /etc/patroni/patroni.yml
+
+x-patroni-node: &patroni-node
+  build: ./patroni
+  image: distsys-patroni:latest
+  restart: unless-stopped
+  depends_on:
+    etcd:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8008/liveness"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.6.18
+    container_name: etcd
+    restart: unless-stopped
+    command:
+      - etcd
+      - --name=etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd=http://etcd:2380
+    volumes:
+      - etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pg1:
+    <<: *patroni-node
+    container_name: pg1
+    hostname: pg1
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg1:5432
+    ports:
+      - "127.0.0.1:5441:5432"   # PostgreSQL
+      - "127.0.0.1:8008:8008"   # Patroni REST API
+    volumes:
+      - pg1-data:/var/lib/postgresql/data
+
+  pg2:
+    <<: *patroni-node
+    container_name: pg2
+    hostname: pg2
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+    ports:
+      - "127.0.0.1:5442:5432"   # PostgreSQL
+      - "127.0.0.1:8009:8008"   # Patroni REST API
+    volumes:
+      - pg2-data:/var/lib/postgresql/data
+
+  pg3:
+    <<: *patroni-node
+    container_name: pg3
+    hostname: pg3
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg3:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg3:5432
+    ports:
+      - "127.0.0.1:5443:5432"   # PostgreSQL
+      - "127.0.0.1:8010:8008"   # Patroni REST API
+    volumes:
+      - pg3-data:/var/lib/postgresql/data
+
+volumes:
+  etcd-data:
+  pg1-data:
+  pg2-data:
+  pg3-data:

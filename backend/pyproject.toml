@@ -1,0 +1,17 @@
+[project]
+name = "users-api"
+version = "0.1.0"
+description = "FastAPI service with read/write split over a Patroni PostgreSQL cluster"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.3",
+    "uvicorn[standard]==0.58.0",
+    "sqlalchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+    "httpx==0.29.0",
+    "email-validator==2.4.0",
+    "python-dotenv==1.2.4",
+]
+
+[tool.uv]
+package = false
