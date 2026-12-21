@@ -1,6 +1,42 @@
 # Replicated PostgreSQL with Patroni and FastAPI
 
-A learning project: 1 PostgreSQL primary, 2 replicas, automatic failover, and one HTTP endpoint.
+## About this project
+
+**What it is**
+
+A hands-on project to learn how a **replicated database** works.
+
+Instead of one database, the data lives on 3 copies. One copy takes the writes, the other two follow it and serve the reads. If the main copy dies, another one takes over on its own.
+
+**Why it matters**
+
+- **No single point of failure:** losing one database server does not stop the app.
+
+- **More read capacity:** reads are shared by the replicas, so the primary is free for writes.
+
+- **Real-world pattern:** this is how many production systems run PostgreSQL.
+
+**What we built**
+
+| Part | What it does |
+|---|---|
+| 3 PostgreSQL 19 nodes (Docker) | 1 primary for writes, 2 replicas that copy it in real time (async streaming replication) |
+| Patroni + etcd (Docker) | Watch the nodes. If the primary dies, promote a replica in about 20s. The old primary rejoins as a replica |
+| FastAPI backend (runs with `uv`) | The single endpoint. Sends writes to the primary and reads to a random replica. Falls back to the primary if no replica is up |
+| `users` API | Create, read, update, delete users, with filters and paging |
+| Cluster endpoints | `/cluster` and `/health` show who is primary, who is replica, and their lag |
+| Replication info | Every response shows which node served it and how far behind the primary it is |
+| Test data | 20 sample users at startup, plus a script that adds 20,000 more |
+
+**What we tested**
+
+- Reads spread across both replicas, and the primary gets no reads.
+
+- One replica down: all reads move to the other replica.
+
+- Both replicas down: reads fall back to the primary.
+
+- Primary killed: a replica becomes the new primary in about 20s, and writes continue.
 
 ## Quick start
 
