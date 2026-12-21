@@ -304,6 +304,30 @@ uv run python -m app.scripts.seed_bulk --count 50000
 
 - `docker compose down -v` deletes this data. Run the command again after a fresh start.
 
+## Tests
+
+Integration tests run against the real cluster. Start the databases first (`docker compose up -d`).
+
+From the `backend/` folder:
+
+```bash
+uv run pytest                    # all tests (about 30s)
+uv run pytest -m "not failover"  # skip the tests that stop containers (about 1s)
+uv run pytest -m failover        # only the failover tests
+```
+
+| File | What it checks |
+|---|---|
+| `test_users_api.py` | Create, read, update, delete, filters, paging, 404, 409, 422 |
+| `test_cluster_api.py` | `/health` and `/cluster` show 1 primary and 2 streaming replicas |
+| `test_replication.py` | Reads only hit replicas and spread across both. Writes hit the primary. New rows reach every replica |
+| `test_seed.py` | Seed scripts give the same data every run and are safe to run again |
+| `test_failover.py` | One replica down, both replicas down (reads fall back to primary), primary crash (replica promoted) |
+
+- Test users get unique emails and are deleted afterwards.
+
+- Failover tests stop and start containers, then always restore the cluster. The primary may be a different node afterwards.
+
 ## Try it
 
 ```bash
@@ -376,6 +400,7 @@ Where to look:
 | Request or response fields | `backend/app/schemas/` |
 | An endpoint | `backend/app/routers/` |
 | Test data | `backend/app/scripts/` |
+| Tests | `backend/tests/` |
 | Patroni or PostgreSQL settings | `patroni/patroni.yml` |
 
 ```
@@ -389,6 +414,7 @@ Where to look:
 └── backend/                 FastAPI backend, run with uv
     ├── pyproject.toml       Dependencies
     ├── uv.lock              Locked versions (made by uv sync)
+    ├── tests/               Integration tests (pytest)
     └── app/
         ├── main.py              App entry point: startup, routers, error handling
         ├── core/
